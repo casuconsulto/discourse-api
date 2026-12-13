@@ -1,0 +1,17 @@
+[Unit]
+Description=discourse api (living summaries of the discussion around a thing)
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/discourse
+Environment=DISCOURSE_PORT=8010
+Environment=DISCOURSE_DB=/home/ubuntu/discourse/data/discourse.db
+Environment=DISCOURSE_DEPLOY_TOKEN_FILE=/home/ubuntu/discourse/.deploy-token
+EnvironmentFile=/home/ubuntu/discourse/.env
+ExecStart=/usr/bin/python3 /home/ubuntu/discourse/app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

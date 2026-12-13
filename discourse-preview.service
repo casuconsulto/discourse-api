@@ -1,0 +1,17 @@
+[Unit]
+Description=discourse api preview instance (separate db, port 8015)
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/discourse-preview
+Environment=DISCOURSE_PORT=8015
+Environment=DISCOURSE_DB=/home/ubuntu/discourse-preview/data/discourse.db
+Environment=DISCOURSE_DEPLOY_TOKEN_FILE=/home/ubuntu/discourse-preview/.deploy-token
+EnvironmentFile=/home/ubuntu/discourse-preview/.env
+ExecStart=/usr/bin/python3 /home/ubuntu/discourse-preview/app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
