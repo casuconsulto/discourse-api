@@ -5,10 +5,25 @@ discussion around a thing, attachable to any property on the site, served as
 its own api. the raw discussion stays in chat. what publishes is the summary,
 and the summary can be revised as the discussion continues.
 
-status: design formalization only. oz chose "formalize the design first"
-(dec 13, 2026, ~05:04 cst) over spec-and-build, so implementation is not
-authorized by this document. when oz says build, this becomes the spec the
-build answers to, amended as the build teaches.
+status: slice 1 built and live (oz said "build the thing" dec 13, 2026,
+~05:18 cst, after choosing "formalize the design first" at ~05:04).
+service at api.casuconsulto.click/discourse (ec2 :8010, systemd
+discourse.service, driver-deployed, token verified live), preview
+instance at api.casuconsulto.click/discourse-preview (ec2 :8015,
+separate db). founding instance seeded private: cads/entry/20.
+slice 1 covers sections 3.1–3.15 except: visitor commentary processing
+sweep + side-chat mirroring (stored + authenticated queue only),
+embedding into a consuming property page (fragment proven live on
+preview; daily cad-pems ssr wiring owed), and the cads journal-attach
+fix in 3.10 (separate careful pass, owed). underspecified calls made
+during the build, recorded here: preview mounts at /discourse-preview
+via DISCOURSE_BASE as its own driver service entry (an api-path service
+has no cloudzy preview vhost shape); a second discourse on one subject
+requires an explicit distinct slug, else 409; public revision history
+is count + timestamps + incorporated turn seq, full snapshots
+authenticated-only; visitor commentary requires a public discourse,
+consent, 4000-char cap, 5/ip/hour rate limit, honeypot, and a
+crisis-keyword needs-attention flag that sorts the queue.
 
 provenance: side chat "managing drug use cravings and fear", dec 13, 2026,
 ~04:52–05:04 cst. the notion arrived attached to a cads freeform check-in
