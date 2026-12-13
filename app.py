@@ -909,12 +909,19 @@ class Handler(BaseHTTPRequestHandler):
         data = normalize_create(payload)
         existing = find_by_subject(conn, data["property"],
                                    data["subject_type"], data["subject_id"])
+        # one canonical discourse per subject: a second one is a distinct
+        # topic and must say so with an explicit distinct slug.
+        if existing and not payload.get("slug"):
+            return self._json(409, {
+                "error": "a discourse already exists for that subject; "
+                         "revise it, or pass an explicit distinct slug "
+                         "for a distinct topic",
+                "existing_id": existing[0]["id"]})
         for row in existing:
             if row["slug"] == data["slug"]:
                 return self._json(409, {
                     "error": "a discourse already exists for that subject "
-                             "with that slug; revise it or use a distinct "
-                             "slug for a distinct topic",
+                             "with that slug",
                     "existing_id": row["id"]})
         slug, n = data["slug"], 2
         while conn.execute("SELECT 1 FROM discourses WHERE slug=?",
