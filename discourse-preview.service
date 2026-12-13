@@ -6,6 +6,7 @@ After=network.target
 User=ubuntu
 WorkingDirectory=/home/ubuntu/discourse-preview
 Environment=DISCOURSE_PORT=8015
+Environment=DISCOURSE_BASE=/discourse-preview
 Environment=DISCOURSE_DB=/home/ubuntu/discourse-preview/data/discourse.db
 Environment=DISCOURSE_DEPLOY_TOKEN_FILE=/home/ubuntu/discourse-preview/.deploy-token
 EnvironmentFile=/home/ubuntu/discourse-preview/.env

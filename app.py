@@ -60,7 +60,7 @@ from zoneinfo import ZoneInfo
 
 from redact import redact_obj
 
-BASE = "/discourse"
+BASE = os.environ.get("DISCOURSE_BASE", "/discourse")
 CENTRAL = ZoneInfo("America/Chicago")
 VERSION = "1.0"
 
