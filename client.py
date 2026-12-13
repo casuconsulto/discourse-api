@@ -31,7 +31,7 @@ def call(method, path, payload=None, auth=True):
     if auth:
         headers["Authorization"] = "Bearer " + TOKEN_FILE.read_text().strip()
     req = urllib.request.Request(
-        API + path if path.startswith("/") else path,
+        API + path if path == "" or path.startswith("/") else path,
         data=json.dumps(payload).encode() if payload is not None else None,
         headers=headers, method=method)
     with urllib.request.urlopen(req, timeout=30) as resp:
