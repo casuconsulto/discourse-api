@@ -1,5 +1,7 @@
 # discourse + discourse-preview — index
 
+what it is (discourse): attachable discourse layer: living summaries and dialectic history any property can mount.
+
 agents: read this first. generated 2026-12-20 from deploy-budget registry + directory listing (casu doctor debt batch); edit freely, facts over prose.
 
 readme heading: discourse
