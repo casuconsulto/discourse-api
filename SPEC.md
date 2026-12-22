@@ -5,7 +5,9 @@ discussion around a thing, attachable to any property on the site, served as
 its own api. the raw discussion stays in chat. what publishes is the summary,
 and the summary can be revised as the discussion continues.
 
-status: slice 1 built and live (oz said "build the thing" dec 13, 2026,
+status: owed slices F1–F6 captured with case map in section 8
+(dec 21, 2026, oz "go" on slices F1 tdd intake + F4 visitor sweep).
+slice 1 built and live (oz said "build the thing" dec 13, 2026,
 ~05:18 cst, after choosing "formalize the design first" at ~05:04).
 service at api.casuconsulto.click/discourse (ec2 :8010, systemd
 discourse.service, driver-deployed, token verified live), preview
@@ -608,3 +610,127 @@ draft turn history v1 for the same instance, in the Steve shape:
   about a thing that lives elsewhere, and the subject remains primary.
 - **not per-property.** any design where each property grows its own
   summary table is the thing oz explicitly ruled out by generalizing it.
+
+## 8. owed slices — feature list + case map (dec 21, 2026 intake)
+
+captured per the tdd process feature-set intake
+(`~/workspace/tdd-process/SPEC.md` section 3.1): features first, cases
+for the whole set before development, later/other-repo slices as
+`pending:` cases so the unfinished edge reports in every suite run.
+oz said "go" dec 21, 2026 on F1 + F4. cases live in
+`tests/spec/*.ptest`, translated deterministically by
+`tools/translate_ptest.py` into `tests/test_*_from_spec.py`
+(generated, hash-headed, never hand-edited; a hash mismatch between
+a `.ptest` source and its generated file fails the suite).
+
+| id | feature | slice / repo | state |
+|---|---|---|---|
+| F1 | tdd intake: `.ptest` cases per owed feature, deterministic translator, hash gate | slice 1, this repo | building dec 21 |
+| F2 | embedding: daily cad-pems ssr wiring of the fragment, fail-open | other slice/repo (daily) | pending cases |
+| F3 | cads journal-attach: attach journal to existing entry, migrate entry 21 onto 20 (3.10) | other slice/repo (cads) | pending cases |
+| F4 | visitor commentary sweep: group unprocessed by discourse, draft integrating revision + visitor turns, explicit oz approval, crisis `needs_attention` bypass (3.12) | slice 4, this repo | building dec 21 |
+| F5 | side-chat mirroring of raw commentary, per discourse (3.12 step 2) | slice 4 investigation | pending cases; mechanism blocker below |
+| F6 | operators manual entry on docs.casuconsulto.click (3.9) | other slice/repo (docs) | pending cases |
+
+### F4 shape (tacitus proposal, built dec 21 under oz's "go")
+
+- `POST /discourse/commentary/sweep` (auth) reads unprocessed
+  commentary, groups by discourse, and stores one **draft** per
+  discourse (`commentary_drafts` table): proposed summary (current
+  summary + attributed visitor lines), proposed sections, and one
+  drafted `visitor` turn per commentary. a draft changes nothing
+  public: summary, turns, visibility, and commentary status are all
+  untouched until approval. commentary already referenced by a
+  pending draft is skipped, so re-sweeping never duplicates a draft.
+- `needs_attention` (crisis-flagged) commentary **bypasses drafting**:
+  it is excluded from drafts, stays `unprocessed`, and is returned
+  first/separately by the sweep and the digest, for a human, promptly
+  — it is a person, not content (3.12).
+- drafts are auth-only (`GET /discourse/commentary/drafts`,
+  `GET .../drafts/<id>`), editable before approval
+  (`PUT .../drafts/<id>` — tacitus rewrites the verbatim dump into a
+  considered integration, attribution preserved), and decided only
+  by an explicit approval action:
+  `POST .../drafts/<id>/approve` with `{"confirm": true,
+  "approved_by": "oz"}` lands the revision (revision + 1, prior
+  retained), appends the visitor turns, and marks the commentary
+  `integrated` with the revision it landed in. approval never flips
+  visibility. `POST .../drafts/<id>/decline` marks the commentary
+  `held`. approving a decided draft is 409; approving a draft whose
+  base revision is stale is 409 unless `{"force": true}` says so
+  explicitly. the bearer token alone is not approval — the confirm +
+  named approver are recorded on the draft (honor-system audit, same
+  trust shape as the rest of the write surface).
+- `sweep.py` is the operator/cron client: runs the sweep (or
+  `--dry-run` queue read), prints a grouped digest (needs-attention
+  first, then drafts awaiting oz approval, with the exact approval
+  command), and carries the explicit `approve`/`decline` actions.
+  a recurring cron runs it and digests to the discourse side chat;
+  nothing auto-publishes, ever.
+
+### F5 mirroring — investigated dec 21, 2026: no clean mechanism yet
+
+the chat tooling available to tacitus can list/read chats and send an
+**instruction** to a side chat's agent (`chat.send_message`); it
+cannot create a side chat, and it cannot post a verbatim message as
+data. mirroring raw visitor commentary through an instruction-shaped
+channel would hand untrusted visitor text to an agent as a task —
+exactly the injection shape the pipeline must not have — and the
+api server itself has no chat access at all (only a cron agent
+does). so F5 stays `pending:` with that precise blocker, and the
+interim shape is: raw commentary retained in the database (as
+before), plus the sweep digest delivered to the existing discourse
+side chat ("managing drug use cravings and fear",
+`f0b8d292-59a3-4bfe-bad1-314a4224f655`, verified in chat list
+dec 21) with raw text quoted as data, grouped by discourse. that is
+a digest, not per-discourse mirroring at submit time, and it is
+labeled as such until a data-shaped chat post/create mechanism
+exists.
+
+### feature → case map
+
+F1 `tests/spec/f1-tdd-intake.ptest`:
+translator output is deterministic · generated header carries source,
+hash, and do-not-edit · hash mismatch between ptest and generated
+fails check · pending case translates to a skipped test · unknown
+step line is a translator error naming the line · ptest with no
+cases is a translator error.
+
+F2 `tests/spec/f2-embedding.ptest` (all pending):
+daily cad-pems page embeds public discourse fragment server-side ·
+discourse api down renders page without discourse ·
+private discourse embeds nothing and leaks no existence ·
+fragment renders with javascript off and inherits property theme.
+
+F3 `tests/spec/f3-cads-journal-attach.ptest` (all pending):
+journal payload attaches to existing cads entry 20 ·
+entry 21 journal migrates onto entry 20 and link-note retires ·
+attaching to a missing entry errors without creating one ·
+attaching twice does not silently destroy the first journal.
+
+F4 `tests/spec/f4-visitor-sweep.ptest`:
+sweep groups unprocessed commentary by discourse into drafts ·
+sweep draft does not change public summary or turns ·
+oz approval integrates draft as revision plus visitor turns ·
+approval without explicit oz confirm is refused ·
+declining a draft holds commentary and changes nothing public ·
+sweep with no unprocessed commentary creates no drafts ·
+second sweep does not duplicate a pending draft ·
+needs-attention commentary bypasses drafting and surfaces first ·
+sweep and drafts require auth ·
+approving a decided draft conflicts ·
+stale draft approval conflicts unless forced ·
+approval after unpublish does not republish ·
+visitor without handle is attributed as a visitor ·
+draft edit revises proposed summary before approval.
+
+F5 `tests/spec/f5-side-chat-mirroring.ptest` (all pending):
+raw commentary mirrors into the discourse side chat at submit ·
+mirror is verbatim data, never an instruction to a chat agent ·
+discourse with no side chat yet gets one created and linked ·
+mirror failure does not lose commentary.
+
+F6 `tests/spec/f6-docs.ptest` (all pending):
+operators manual page exists and links the api manifest ·
+docs page states the approval gate and crisis bypass ·
+docs reference matches live manifest endpoints.
