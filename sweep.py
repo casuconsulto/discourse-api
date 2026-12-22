@@ -26,9 +26,8 @@ import argparse
 import json
 import os
 import pathlib
+import subprocess
 import sys
-import urllib.error
-import urllib.request
 
 API = os.environ.get("DISCOURSE_API_BASE",
                      "https://api.casuconsulto.click/discourse")
@@ -36,19 +35,27 @@ TOKEN_FILE = pathlib.Path.home() / ".config/discourse/write-token"
 
 
 def call(method, path, payload=None):
-    """One authenticated api call; returns parsed json."""
-    headers = {"Content-Type": "application/json",
-               "Authorization": "Bearer " + TOKEN_FILE.read_text().strip()}
-    req = urllib.request.Request(
-        API + path,
-        data=json.dumps(payload).encode() if payload is not None else None,
-        headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read())
-    except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", "replace")
-        raise SystemExit(f"sweep: {method} {path} -> {e.code}: {body}")
+    """One authenticated api call; returns parsed json.
+
+    curl transport: vm urllib through the egress proxy disconnects on
+    these endpoints (proven dec 21, 2026; curl gets the whole body).
+    token travels in curl's stdin config, never argv.
+    """
+    config = ('header = "Authorization: Bearer '
+              + TOKEN_FILE.read_text().strip() + '"\n'
+              'header = "Content-Type: application/json"\n')
+    argv = ["curl", "-sS", "-m", "30", "-K", "-", "-X", method,
+            "-w", "\n%{http_code}"]
+    if payload is not None:
+        argv += ["--data-binary", json.dumps(payload)]
+    argv.append(API + path)
+    proc = subprocess.run(argv, input=config, capture_output=True,
+                          text=True, timeout=45)
+    body, _, code = proc.stdout.rpartition("\n")
+    if proc.returncode != 0 or not code.isdigit() or int(code) >= 400:
+        raise SystemExit(f"sweep: {method} {path} -> {code or proc.returncode}"
+                         f": {body or proc.stderr.strip()}")
+    return json.loads(body) if body else {}
 
 
 def _quote(text):
