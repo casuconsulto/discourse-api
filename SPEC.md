@@ -5,8 +5,11 @@ discussion around a thing, attachable to any property on the site, served as
 its own api. the raw discussion stays in chat. what publishes is the summary,
 and the summary can be revised as the discussion continues.
 
-status: owed slices F1–F6 captured with case map in section 8
-(dec 21, 2026, oz "go" on slices F1 tdd intake + F4 visitor sweep).
+status: owed slices F1–F6 captured with case map in section 8;
+F1 tdd intake + F4 visitor sweep built and live dec 21, 2026
+(oz "go"; preview-first driver deploys, token verified live both
+instances, founding discourse dsc_1504dafd7558 untouched — still
+public/open revision 1). F2/F3/F5/F6 remain pending-case slices.
 slice 1 built and live (oz said "build the thing" dec 13, 2026,
 ~05:18 cst, after choosing "formalize the design first" at ~05:04).
 service at api.casuconsulto.click/discourse (ec2 :8010, systemd
@@ -617,7 +620,9 @@ captured per the tdd process feature-set intake
 (`~/workspace/tdd-process/SPEC.md` section 3.1): features first, cases
 for the whole set before development, later/other-repo slices as
 `pending:` cases so the unfinished edge reports in every suite run.
-oz said "go" dec 21, 2026 on F1 + F4. cases live in
+oz said "go" dec 21, 2026 on F1 + F4; both built that day
+(red F4 cases first: 14 failures on the absent sweep routes,
+recorded in commit 84fa19b; green suite 52 ran, 15 pending). cases live in
 `tests/spec/*.ptest`, translated deterministically by
 `tools/translate_ptest.py` into `tests/test_*_from_spec.py`
 (generated, hash-headed, never hand-edited; a hash mismatch between
@@ -625,10 +630,10 @@ a `.ptest` source and its generated file fails the suite).
 
 | id | feature | slice / repo | state |
 |---|---|---|---|
-| F1 | tdd intake: `.ptest` cases per owed feature, deterministic translator, hash gate | slice 1, this repo | building dec 21 |
+| F1 | tdd intake: `.ptest` cases per owed feature, deterministic translator, hash gate | slice 1, this repo | built dec 21: 6 sources, 35 cases, suite 52 ran / 15 pending |
 | F2 | embedding: daily cad-pems ssr wiring of the fragment, fail-open | other slice/repo (daily) | pending cases |
 | F3 | cads journal-attach: attach journal to existing entry, migrate entry 21 onto 20 (3.10) | other slice/repo (cads) | pending cases |
-| F4 | visitor commentary sweep: group unprocessed by discourse, draft integrating revision + visitor turns, explicit oz approval, crisis `needs_attention` bypass (3.12) | slice 4, this repo | building dec 21 |
+| F4 | visitor commentary sweep: group unprocessed by discourse, draft integrating revision + visitor turns, explicit oz approval, crisis `needs_attention` bypass (3.12) | slice 4, this repo | built + live dec 21; cron `discourse-commentary-sweep` daily ~13:52 america/chicago digests to the discourse side chat, quiet when empty |
 | F5 | side-chat mirroring of raw commentary, per discourse (3.12 step 2) | slice 4 investigation | pending cases; mechanism blocker below |
 | F6 | operators manual entry on docs.casuconsulto.click (3.9) | other slice/repo (docs) | pending cases |
 
