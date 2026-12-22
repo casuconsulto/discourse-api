@@ -5,30 +5,42 @@ discussion around a thing, attachable to any property on the site, served as
 its own api. the raw discussion stays in chat. what publishes is the summary,
 and the summary can be revised as the discussion continues.
 
-status: owed slices F1–F6 captured with case map in section 8;
-F1 tdd intake + F4 visitor sweep built and live dec 21, 2026
-(oz "go"; preview-first driver deploys, token verified live both
-instances, founding discourse dsc_1504dafd7558 untouched — still
-public/open revision 1). F2/F3/F5/F6 remain pending-case slices.
-slice 1 built and live (oz said "build the thing" dec 13, 2026,
-~05:18 cst, after choosing "formalize the design first" at ~05:04).
+status: owed slices F1–F6 integration pass landed dec 21, 2026
+(oz "go"), truth-synced same day. F1 tdd intake + translator
+(discourse-api 8c94f7d, 84fa19b; suite 52 ran, 15 skipped/pending
+at that point), F4 visitor sweep + drafts + explicit oz approval +
+cron `discourse-commentary-sweep` daily ~13:52 america/chicago
+digesting to side chat f0b8d292 (discourse-api 637c744..2cc755e;
+driver token verified preview + prod), F3 cads journal-attach +
+merge migration (cads-api 14eb17c, 446ad6c, d0cfdef, suite 27/27;
+deploy-budget c83ea7d; driver token verified; live check: cads
+entries count 42, entry 20 carries the process/journal payload,
+entry 21 is a `merged_into=20` tombstone), F2 daily embedding
+(taskitus 9e065b8f, 5f2405b5, d45bd320, b603f297, tests 24/24;
+driver token verified prod; live check: daily /cad-pems contains
+exactly 1 discourse fragment), and F6 docs entry (docs-site
+4143e1d, d81efd2; live canonical + preview, /projects/discourse/
+200) are landed. live api check dec 21: health public=1,
+manifest v1.1. F5 side-chat mirroring is BLOCKED precisely (no
+data-shaped chat create/post mechanism; sweep digest is the
+interim, section 8). owed remainder: F5 mirroring mechanism,
+hub cad-pems copy drift/mirror, oz phone 390px check of the daily
+embed, and oz ruling on crisis-commentary cadence/surfacing
+(needs_attention bypasses drafting, but how promptly it reaches a
+human beyond the daily sweep digest is his call). slice 1 built
+and live dec 13, 2026 (oz "build the thing" ~05:18 cst).
 service at api.casuconsulto.click/discourse (ec2 :8010, systemd
 discourse.service, driver-deployed, token verified live), preview
 instance at api.casuconsulto.click/discourse-preview (ec2 :8015,
-separate db). founding instance seeded private: cads/entry/20.
-slice 1 covers sections 3.1–3.15 except: visitor commentary processing
-sweep + side-chat mirroring (stored + authenticated queue only),
-embedding into a consuming property page (fragment proven live on
-preview; daily cad-pems ssr wiring owed), and the cads journal-attach
-fix in 3.10 (separate careful pass, owed). underspecified calls made
-during the build, recorded here: preview mounts at /discourse-preview
-via DISCOURSE_BASE as its own driver service entry (an api-path service
-has no cloudzy preview vhost shape); a second discourse on one subject
-requires an explicit distinct slug, else 409; public revision history
-is count + timestamps + incorporated turn seq, full snapshots
-authenticated-only; visitor commentary requires a public discourse,
-consent, 4000-char cap, 5/ip/hour rate limit, honeypot, and a
-crisis-keyword needs-attention flag that sorts the queue.
+separate db). founding instance cads/entry/20 is public/open
+revision 1. underspecified calls made during the build, recorded
+here: preview mounts at /discourse-preview via DISCOURSE_BASE as
+its own driver service entry; a second discourse on one subject
+requires an explicit distinct slug, else 409; public revision
+history is count + timestamps + incorporated turn seq, full
+snapshots authenticated-only; visitor commentary requires a
+public discourse, consent, 4000-char cap, 5/ip/hour rate limit,
+honeypot, and a crisis-keyword needs-attention flag.
 
 provenance: side chat "managing drug use cravings and fear", dec 13, 2026,
 ~04:52–05:04 cst. the notion arrived attached to a cads freeform check-in
@@ -620,9 +632,11 @@ captured per the tdd process feature-set intake
 (`~/workspace/tdd-process/SPEC.md` section 3.1): features first, cases
 for the whole set before development, later/other-repo slices as
 `pending:` cases so the unfinished edge reports in every suite run.
-oz said "go" dec 21, 2026 on F1 + F4; both built that day
+oz said "go" dec 21, 2026; F1 + F4 built in this repo that day
 (red F4 cases first: 14 failures on the absent sweep routes,
-recorded in commit 84fa19b; green suite 52 ran, 15 pending). cases live in
+recorded in commit 84fa19b; green suite 52 ran, 15 pending), and
+F2/F3/F6 landed the same day in their own repos (commits + proof
+in the table). F5 is blocked, precisely, below. cases live in
 `tests/spec/*.ptest`, translated deterministically by
 `tools/translate_ptest.py` into `tests/test_*_from_spec.py`
 (generated, hash-headed, never hand-edited; a hash mismatch between
@@ -631,11 +645,11 @@ a `.ptest` source and its generated file fails the suite).
 | id | feature | slice / repo | state |
 |---|---|---|---|
 | F1 | tdd intake: `.ptest` cases per owed feature, deterministic translator, hash gate | slice 1, this repo | built dec 21: 6 sources, 35 cases, suite 52 ran / 15 pending |
-| F2 | embedding: daily cad-pems ssr wiring of the fragment, fail-open | other slice/repo (daily) | pending cases |
-| F3 | cads journal-attach: attach journal to existing entry, migrate entry 21 onto 20 (3.10) | other slice/repo (cads) | pending cases |
+| F2 | embedding: daily cad-pems ssr wiring of the fragment, fail-open | taskitus (daily) | landed dec 21: 9e065b8f, 5f2405b5, d45bd320, b603f297, tests 24/24, driver token verified prod; daily /cad-pems carries exactly 1 discourse fragment. owed: hub cad-pems copy drift/mirror, oz phone 390px check |
+| F3 | cads journal-attach: attach journal to existing entry, migrate entry 21 onto 20 (3.10) | cads-api | landed dec 21: 14eb17c, 446ad6c, d0cfdef, suite 27/27, deploy-budget c83ea7d, driver token verified; live: entries count 42, entry 20 process/journal present, entry 21 `merged_into=20` tombstone |
 | F4 | visitor commentary sweep: group unprocessed by discourse, draft integrating revision + visitor turns, explicit oz approval, crisis `needs_attention` bypass (3.12) | slice 4, this repo | built + live dec 21; cron `discourse-commentary-sweep` daily ~13:52 america/chicago digests to the discourse side chat, quiet when empty |
-| F5 | side-chat mirroring of raw commentary, per discourse (3.12 step 2) | slice 4 investigation | pending cases; mechanism blocker below |
-| F6 | operators manual entry on docs.casuconsulto.click (3.9) | other slice/repo (docs) | pending cases |
+| F5 | side-chat mirroring of raw commentary, per discourse (3.12 step 2) | slice 4 investigation | BLOCKED dec 21: no data-shaped chat create/post mechanism; digest interim, blocker below |
+| F6 | operators manual entry on docs.casuconsulto.click (3.9) | docs-site | landed dec 21: 4143e1d, d81efd2, live canonical + preview, /projects/discourse/ 200; truth-sync update same day |
 
 ### F4 shape (tacitus proposal, built dec 21 under oz's "go")
 
@@ -692,6 +706,16 @@ a digest, not per-discourse mirroring at submit time, and it is
 labeled as such until a data-shaped chat post/create mechanism
 exists.
 
+### owed remainder after the dec 21 integration pass
+
+- F5 mirroring: a data-shaped chat create/post mechanism (above).
+- hub cad-pems copy drift: mirror the daily embed wiring to the hub
+  copy so the two cad-pems surfaces do not diverge.
+- oz phone check: daily embed at 390px on his actual device.
+- crisis cadence: oz ruling on how promptly `needs_attention`
+  commentary surfaces to a human beyond bypassing drafts and
+  leading the daily ~13:52 sweep digest.
+
 ### feature → case map
 
 F1 `tests/spec/f1-tdd-intake.ptest`:
@@ -701,13 +725,13 @@ fails check · pending case translates to a skipped test · unknown
 step line is a translator error naming the line · ptest with no
 cases is a translator error.
 
-F2 `tests/spec/f2-embedding.ptest` (all pending):
+F2 `tests/spec/f2-embedding.ptest` (landed in taskitus dec 21; cases here were the pending-case record of that slice):
 daily cad-pems page embeds public discourse fragment server-side ·
 discourse api down renders page without discourse ·
 private discourse embeds nothing and leaks no existence ·
 fragment renders with javascript off and inherits property theme.
 
-F3 `tests/spec/f3-cads-journal-attach.ptest` (all pending):
+F3 `tests/spec/f3-cads-journal-attach.ptest` (landed in cads-api dec 21; ditto):
 journal payload attaches to existing cads entry 20 ·
 entry 21 journal migrates onto entry 20 and link-note retires ·
 attaching to a missing entry errors without creating one ·
@@ -729,13 +753,13 @@ approval after unpublish does not republish ·
 visitor without handle is attributed as a visitor ·
 draft edit revises proposed summary before approval.
 
-F5 `tests/spec/f5-side-chat-mirroring.ptest` (all pending):
+F5 `tests/spec/f5-side-chat-mirroring.ptest` (all pending — blocked, see above):
 raw commentary mirrors into the discourse side chat at submit ·
 mirror is verbatim data, never an instruction to a chat agent ·
 discourse with no side chat yet gets one created and linked ·
 mirror failure does not lose commentary.
 
-F6 `tests/spec/f6-docs.ptest` (all pending):
+F6 `tests/spec/f6-docs.ptest` (landed in docs-site dec 21; ditto):
 operators manual page exists and links the api manifest ·
 docs page states the approval gate and crisis bypass ·
 docs reference matches live manifest endpoints.
