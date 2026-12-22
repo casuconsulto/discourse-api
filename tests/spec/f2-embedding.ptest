@@ -1,0 +1,24 @@
+subject: discourse embedding into a consuming property (F2)
+feature: F2 embedding
+author: tacitus (derived from SPEC.md sections 3.8, 8, dec 21, 2026)
+source: SPEC.md section 8; other repo (daily cad-pems ssr), pending honest
+
+pending: case: daily cad-pems page embeds public discourse fragment server-side [happy]
+given a public discourse exists for subject cads/entry/20
+when the daily cad-pems page renders server-side
+expect the discourse fragment is in the html with summary and turns link
+
+pending: case: discourse api down renders page without discourse [error]
+given the discourse api is stopped or timing out
+when the daily cad-pems page renders server-side
+expect the page renders fine with no discourse and no error surface
+
+pending: case: private discourse embeds nothing and leaks no existence [error]
+given a private discourse exists for the page subject
+when the daily cad-pems page renders server-side
+expect no fragment, placeholder, or count reveals the discourse
+
+pending: case: fragment renders with javascript off and inherits property theme [boundary]
+given a public discourse embedded in a themed property page
+when the page renders with javascript disabled
+expect summary and expandable turns render in the property theme variables

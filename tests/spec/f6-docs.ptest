@@ -1,0 +1,20 @@
+subject: discourse operators manual docs (F6)
+feature: F6 docs
+author: tacitus (derived from SPEC.md sections 3.9, 8, dec 21, 2026)
+source: SPEC.md section 8; other repo (docs), pending honest
+
+pending: case: operators manual page exists and links the api manifest [happy]
+given the docs site is live
+when the discourse operators page is requested
+expect it renders and links the discourse api manifest
+
+pending: case: docs page states the approval gate and crisis bypass [boundary]
+given the discourse operators page
+when oz reads the visitor commentary section
+expect it states nothing publishes without oz approval
+expect it states crisis commentary bypasses the sweep batch
+
+pending: case: docs reference matches live manifest endpoints [error]
+given the live discourse manifest endpoint list
+when the docs reference is checked against it
+expect every manifest endpoint appears in the docs reference

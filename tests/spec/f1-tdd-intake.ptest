@@ -1,0 +1,35 @@
+subject: discourse api, tdd intake (F1)
+feature: F1 tdd-intake
+author: tacitus (derived from SPEC.md section 8, dec 21, 2026)
+source: SPEC.md section 8; tdd-process SPEC.md sections 3.1, 7
+
+case: translator output is deterministic [happy]
+given a ptest source with one executable case
+when the translator renders it twice
+expect both renders are byte-identical
+
+case: generated header carries source, hash, and do-not-edit [happy]
+given a ptest source with one executable case
+when the translator renders it
+expect the header names the source path and its sha256
+expect the header says do not edit
+
+case: hash mismatch between ptest and generated fails check [error]
+given a translated ptest source in a temp tree
+when the ptest source changes without retranslating
+expect translation check reports a hash mismatch
+
+case: pending case translates to a skipped test [boundary]
+given a ptest source with one pending case
+when the translator renders it
+expect the generated test is skipped as pending
+
+case: unknown step line is a translator error naming the line [error]
+given a ptest source with an unimplemented step line
+when the translator renders it with step validation
+expect a translator error naming the unknown step
+
+case: ptest with no cases is a translator error [boundary]
+given a ptest source with only a subject header
+when the translator renders it
+expect a translator error saying no cases

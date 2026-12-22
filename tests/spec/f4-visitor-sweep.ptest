@@ -1,0 +1,85 @@
+subject: discourse visitor commentary sweep (F4)
+feature: F4 visitor-sweep
+author: tacitus (derived from SPEC.md sections 3.12, 8, dec 21, 2026)
+source: SPEC.md section 8; oz go dec 21, 2026
+
+case: sweep groups unprocessed commentary by discourse into drafts [happy]
+given two public discourses each with unprocessed visitor commentary
+when the sweep runs
+expect one draft per discourse grouping only its own commentary
+
+case: sweep draft does not change public summary or turns [happy]
+given a public discourse with unprocessed visitor commentary
+when the sweep runs
+expect the sweep created a draft for that discourse
+expect the public summary and revision are unchanged
+expect no visitor turn is public yet
+expect the commentary is still unprocessed
+
+case: oz approval integrates draft as revision plus visitor turns [happy]
+given a swept draft awaiting approval
+when oz explicitly approves the draft
+expect the summary revision increments with visitor attribution
+expect a visitor turn is appended
+expect the commentary is integrated at the new revision
+
+case: approval without explicit oz confirm is refused [error]
+given a swept draft awaiting approval
+when approval is attempted without explicit oz confirm
+expect the approval is refused and nothing is integrated
+
+case: declining a draft holds commentary and changes nothing public [boundary]
+given a swept draft awaiting approval
+when oz explicitly declines the draft
+expect the commentary is held
+expect the public summary and revision are unchanged
+
+case: sweep with no unprocessed commentary creates no drafts [boundary]
+given a public discourse with no visitor commentary
+when the sweep runs
+expect no draft is created for that discourse
+
+case: second sweep does not duplicate a pending draft [boundary]
+given a swept draft awaiting approval
+when the sweep runs again
+expect no second draft covers the same commentary
+
+case: needs-attention commentary bypasses drafting and surfaces first [crisis]
+given a public discourse with crisis-flagged and ordinary commentary
+when the sweep runs
+expect needs-attention commentary is surfaced separately first
+expect no draft contains the crisis-flagged commentary
+expect the crisis-flagged commentary stays unprocessed
+
+case: sweep and drafts require auth [error]
+given a public discourse with unprocessed visitor commentary
+when the sweep and draft list are requested without auth
+expect both are refused with 401
+
+case: approving a decided draft conflicts [error]
+given a draft oz already approved
+when oz approves the same draft again
+expect a 409 conflict and no second revision
+
+case: stale draft approval conflicts unless forced [error]
+given a swept draft whose discourse was revised after the sweep
+when oz approves the stale draft without force
+expect a 409 conflict and nothing is integrated
+when oz approves the stale draft with force
+expect the draft integrates at a new revision
+
+case: approval after unpublish does not republish [boundary]
+given a swept draft whose discourse was unpublished after the sweep
+when oz explicitly approves the draft
+expect the draft integrates and the discourse stays private
+
+case: visitor without handle is attributed as a visitor [boundary]
+given a public discourse with unprocessed commentary and no handle
+when the sweep runs and oz explicitly approves the draft
+expect the visitor turn speaker is a visitor
+
+case: draft edit revises proposed summary before approval [happy]
+given a swept draft awaiting approval
+when tacitus edits the draft proposed summary
+expect the stored draft carries the edited summary
+expect the public summary is still unchanged
