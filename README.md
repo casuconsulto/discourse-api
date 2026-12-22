@@ -63,6 +63,10 @@ everything readable in json and txt, no javascript required anywhere.
 | `POST /discourse/<id>/aliases` | add a subject alias (auth) |
 | `POST /discourse/<id>/commentary` | visitor submit: consent required, length-capped, rate-limited, honeypotted; raw text never served publicly |
 | `POST /discourse/commentary/<cid>/status` | mark integrated / held / declined (auth) |
+| `POST /discourse/commentary/sweep` | group unprocessed commentary by discourse into integration drafts (auth); crisis-flagged bypasses drafting, surfaces separately; drafts change nothing public |
+| `GET /discourse/commentary/drafts` · `/<id>` | pending integration drafts (auth) |
+| `PUT /discourse/commentary/drafts/<id>` | edit a draft's proposed summary/sections/visitor turns before approval (auth) |
+| `POST /discourse/commentary/drafts/<id>/approve` · `/decline` | explicit oz approval action (`{"confirm": true, "approved_by": "oz"}`): approve lands revision + visitor turns + integrated marks, never flips visibility; decline holds the commentary |
 
 auth is a bearer token from the environment (`DISCOURSE_WRITE_TOKEN`);
 the client reads it from `~/.config/discourse/write-token` (mode 600).
@@ -80,6 +84,9 @@ endpoints and the provider is a detail.
 ```sh
 DISCOURSE_WRITE_TOKEN=... python3 app.py        # 127.0.0.1:8010
 python3 -m unittest discover -s tests           # contract suite
+python3 tools/translate_ptest.py                # .ptest cases -> generated tests
+python3 sweep.py                                # commentary sweep + digest
+python3 sweep.py --dry-run                      # queue/drafts read, no drafting
 python3 client.py pins                          # pin queue
 python3 client.py by-subject cads entry 20
 ```
@@ -98,11 +105,23 @@ api.casuconsulto.click; preview is `discourse-preview.service`
 (port 8015, separate database). the registry manifest in deploy-budget
 is the contract; this readme is just the map that points at it.
 
-## honest edges (slice 1)
+## honest edges
 
-- visitor commentary is stored and queued; the scheduled processing
-  sweep and side-chat mirroring are a later phase. integration is
-  manual, by tacitus, with oz approving public revisions.
+- visitor commentary sweep (dec 21, 2026): unprocessed commentary is
+  grouped by discourse into stored integration drafts (proposed
+  summary + visitor turns); tacitus may edit a draft, only oz's
+  explicit approval lands it, and crisis-flagged commentary bypasses
+  drafting to surface for a human. a recurring cron runs `sweep.py`
+  and digests to the discourse side chat. side-chat **mirroring** of
+  raw commentary per discourse is still blocked: chat tooling can
+  send an instruction to a side chat's agent but cannot create a
+  chat or post verbatim data, and raw visitor text must never travel
+  as an instruction (SPEC section 8, F5 pending cases). interim:
+  raw retained in db + quoted-as-data in the sweep digest.
+- owed slices F1–F6 with feature→case map: SPEC section 8. cases in
+  `tests/spec/*.ptest`, translated by `tools/translate_ptest.py`
+  into generated tests (hash-headed, never hand-edited); other-repo
+  slices (embedding, cads journal-attach, docs) report as pending.
 - embedding into a consuming property page is proven at the fragment
   level; wiring a property to fetch-and-include it is per-property work.
 - no delete route. archive + unpublish retires a discourse without

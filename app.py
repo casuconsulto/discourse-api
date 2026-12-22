@@ -36,6 +36,15 @@ endpoints (BASE=/discourse):
   POST /discourse/<id>/aliases          add subject alias (auth)
   POST /discourse/<id>/commentary       visitor submit (public, guarded)
   POST /discourse/commentary/<cid>/status  mark processed (auth)
+  POST /discourse/commentary/sweep      group unprocessed commentary into
+                                        integration drafts (auth); drafts
+                                        change nothing public
+  GET  /discourse/commentary/drafts     pending integration drafts (auth)
+  GET|PUT /discourse/commentary/drafts/<id>  read / edit a draft (auth)
+  POST /discourse/commentary/drafts/<id>/approve  explicit oz approval:
+                                        {confirm:true, approved_by:"oz"}
+  POST /discourse/commentary/drafts/<id>/decline  explicit decline;
+                                        commentary held
 
 env: DISCOURSE_DB, DISCOURSE_PORT (8010), DISCOURSE_WRITE_TOKEN,
 DISCOURSE_DEPLOY_TOKEN_FILE, DISCOURSE_COMMENTARY_ENABLED (1),
@@ -62,7 +71,7 @@ from redact import redact_obj
 
 BASE = os.environ.get("DISCOURSE_BASE", "/discourse")
 CENTRAL = ZoneInfo("America/Chicago")
-VERSION = "1.0"
+VERSION = "1.1"
 
 STATUSES = ("pinned", "discussing", "open", "settled", "archived")
 TURN_KINDS = ("seed", "position", "pushback", "question", "evidence",
@@ -154,6 +163,22 @@ CREATE TABLE IF NOT EXISTS visitor_commentary (
 );
 CREATE INDEX IF NOT EXISTS commentary_status
     ON visitor_commentary(status, created_at);
+CREATE TABLE IF NOT EXISTS commentary_drafts (
+    id TEXT PRIMARY KEY,
+    discourse_id TEXT NOT NULL REFERENCES discourses(id),
+    commentary_ids_json TEXT NOT NULL,
+    base_revision INTEGER NOT NULL,
+    proposed_summary_md TEXT,
+    proposed_sections_json TEXT,
+    proposed_turns_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft',
+    created_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT,
+    integrated_revision INTEGER
+);
+CREATE INDEX IF NOT EXISTS drafts_status
+    ON commentary_drafts(status, created_at);
 """
 
 CONSENT_TEXT = (
@@ -508,6 +533,123 @@ def fragment_html(d, turns):
     return "\n".join(parts)
 
 
+
+# -- visitor commentary sweep drafts (SPEC section 8, F4) --------------
+# a draft is a proposed integration, never a publication: sweep stores
+# it, tacitus may edit it, and only an explicit oz approval action
+# lands it as a revision + visitor turns. crisis-flagged
+# (needs_attention) commentary bypasses drafting entirely and surfaces
+# separately for a human.
+
+DRAFT_STATUSES = ("draft", "approved", "declined")
+
+
+def draft_to_dict(conn, row):
+    ids = json.loads(row["commentary_ids_json"])
+    commentary = []
+    for cid in ids:
+        c = conn.execute("SELECT * FROM visitor_commentary WHERE id=?",
+                         (cid,)).fetchone()
+        if c:
+            commentary.append(dict(c))
+    discourse = get_row(conn, row["discourse_id"])
+    return {
+        "id": row["id"],
+        "discourse_id": row["discourse_id"],
+        "discourse_title": discourse["title"] if discourse else None,
+        "discourse_slug": discourse["slug"] if discourse else None,
+        "commentary_ids": ids,
+        "commentary": commentary,
+        "base_revision": row["base_revision"],
+        "proposed_summary_md": row["proposed_summary_md"],
+        "proposed_sections": (json.loads(row["proposed_sections_json"])
+                              if row["proposed_sections_json"] else None),
+        "proposed_turns": json.loads(row["proposed_turns_json"]),
+        "status": row["status"],
+        "created_at": row["created_at"],
+        "decided_at": row["decided_at"],
+        "decided_by": row["decided_by"],
+        "integrated_revision": row["integrated_revision"],
+    }
+
+
+def get_draft(conn, draft_id):
+    return conn.execute("SELECT * FROM commentary_drafts WHERE id=?",
+                        (draft_id,)).fetchone()
+
+
+def sweep_commentary(conn, discourse_id=None, limit=100):
+    """Group unprocessed commentary into per-discourse drafts.
+
+    needs_attention rows are excluded from drafting and returned
+    separately (crisis bypass). commentary already referenced by a
+    pending draft is skipped, so re-sweeping is idempotent. nothing
+    public changes here: summary, turns, visibility, and commentary
+    status are untouched until an explicit approval.
+    """
+    rows = conn.execute(
+        "SELECT * FROM visitor_commentary WHERE status='unprocessed'"
+        " ORDER BY needs_attention DESC, created_at, id").fetchall()
+    if discourse_id:
+        rows = [r for r in rows if r["discourse_id"] == discourse_id]
+    needs_attention = [dict(r) for r in rows if r["needs_attention"]]
+    pending_ids = set()
+    for d in conn.execute(
+            "SELECT commentary_ids_json FROM commentary_drafts"
+            " WHERE status='draft'").fetchall():
+        pending_ids.update(json.loads(d["commentary_ids_json"]))
+    ordinary = [r for r in rows if not r["needs_attention"]]
+    skipped = [r for r in ordinary if r["id"] in pending_ids]
+    fresh = [r for r in ordinary if r["id"] not in pending_ids][:limit]
+    groups = {}
+    for r in fresh:
+        groups.setdefault(r["discourse_id"], []).append(r)
+    drafts = []
+    for did, items in groups.items():
+        discourse = get_row(conn, did)
+        if discourse is None:
+            continue
+        lines = []
+        turns = []
+        for c in items:
+            speaker = c["handle"] or "a visitor"
+            lines.append(f"- {speaker}: {c['text']}")
+            turns.append({"speaker": speaker, "kind": "visitor",
+                          "beat": "visitor commentary",
+                          "text_md": c["text"], "responds_to": None})
+        base = (discourse["summary_md"] or "").rstrip()
+        proposed = (base + "\n\n" if base else "") + \
+            "visitor commentary integrated:\n" + "\n".join(lines)
+        draft_id = "drf_" + secrets.token_hex(6)
+        conn.execute(
+            "INSERT INTO commentary_drafts (id, discourse_id,"
+            " commentary_ids_json, base_revision, proposed_summary_md,"
+            " proposed_sections_json, proposed_turns_json, status,"
+            " created_at) VALUES (?,?,?,?,?,?,?,'draft',?)",
+            (draft_id, did, json.dumps([c["id"] for c in items]),
+             discourse["revision"], proposed,
+             discourse["sections_json"], json.dumps(turns), now_iso()))
+        drafts.append(draft_to_dict(conn, get_draft(conn, draft_id)))
+    conn.commit()
+    return {
+        "drafts": drafts,
+        "needs_attention": needs_attention,
+        "counts": {
+            "unprocessed": len(rows),
+            "drafted_commentary": sum(len(d["commentary_ids"])
+                                      for d in drafts),
+            "skipped_in_pending_draft": len(skipped),
+            "needs_attention": len(needs_attention),
+        },
+        "confirmation": (
+            f"sweep drafted {len(drafts)} integration draft(s); "
+            "nothing published — oz approval required"
+            + (f"; {len(needs_attention)} needs-attention item(s) "
+               "surfaced for a human, not drafted"
+               if needs_attention else "")),
+    }
+
+
 # in-memory visitor rate limit: {(ip_hash, discourse_id): [timestamps]}
 _RATE = {}
 
@@ -660,6 +802,8 @@ class Handler(BaseHTTPRequestHandler):
                 "fragment": f"{BASE}/<id>/fragment.html",
                 "pins": f"{BASE}/pins (auth)",
                 "commentary_queue": f"{BASE}/commentary/queue (auth)",
+                "commentary_sweep": f"{BASE}/commentary/sweep (auth, POST)",
+                "commentary_drafts": f"{BASE}/commentary/drafts (auth)",
                 "health": f"{BASE}/health",
             },
         }
@@ -731,6 +875,25 @@ class Handler(BaseHTTPRequestHandler):
                 " ORDER BY needs_attention DESC, created_at",
                 (status,)).fetchall()
             return self._json(200, {"commentary": [dict(r) for r in rows]})
+        if path == f"{BASE}/commentary/drafts":
+            if not authed:
+                return self._err(401, "bearer token required")
+            status = qs.get("status", ["draft"])[0]
+            if status not in DRAFT_STATUSES:
+                return self._err(400, f"status must be one of {DRAFT_STATUSES}")
+            rows = conn.execute(
+                "SELECT * FROM commentary_drafts WHERE status=?"
+                " ORDER BY created_at", (status,)).fetchall()
+            return self._json(200, {"drafts": [draft_to_dict(conn, r)
+                                               for r in rows]})
+        m = re.fullmatch(rf"{BASE}/commentary/drafts/(drf_[a-z0-9]+)", path)
+        if m:
+            if not authed:
+                return self._err(401, "bearer token required")
+            row = get_draft(conn, m.group(1))
+            if row is None:
+                return self._err(404, "no such draft")
+            return self._json(200, {"draft": draft_to_dict(conn, row)})
         if path == f"{BASE}/by-subject":
             try:
                 prop = qs["property"][0]
@@ -888,6 +1051,21 @@ class Handler(BaseHTTPRequestHandler):
                  _opt_str(payload, "canonical_url", 1000), now_iso()))
             conn.commit()
             return self._json(201, {"confirmation": "alias recorded"})
+        if method == "POST" and path == f"{BASE}/commentary/sweep":
+            limit = payload.get("limit", 100)
+            if isinstance(limit, bool) or not isinstance(limit, int) \
+                    or not 1 <= limit <= 500:
+                raise ValueError("limit must be an integer 1..500")
+            return self._json(200, sweep_commentary(
+                conn, payload.get("discourse_id"), limit))
+        m = re.fullmatch(rf"{BASE}/commentary/drafts/(drf_[a-z0-9]+)", path)
+        if method == "PUT" and m:
+            return self._edit_draft(conn, m.group(1), payload)
+        m = re.fullmatch(
+            rf"{BASE}/commentary/drafts/(drf_[a-z0-9]+)/(approve|decline)",
+            path)
+        if method == "POST" and m:
+            return self._decide_draft(conn, m.group(1), m.group(2), payload)
         m = re.fullmatch(rf"{BASE}/commentary/(\d+)/status", path)
         if method == "POST" and m:
             status = payload.get("status")
@@ -904,6 +1082,118 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"confirmation":
                                     f"commentary {m.group(1)} {status}"})
         return self._err(404, "no such route")
+
+    def _edit_draft(self, conn, draft_id, payload):
+        row = get_draft(conn, draft_id)
+        if row is None:
+            return self._err(404, "no such draft")
+        if row["status"] != "draft":
+            return self._err(409, f"draft already {row['status']}")
+        updates = {}
+        if "proposed_summary_md" in payload:
+            updates["proposed_summary_md"] = _opt_str(
+                payload, "proposed_summary_md", 40000)
+        if "proposed_sections" in payload:
+            sections = _sections({"sections": payload["proposed_sections"]})
+            updates["proposed_sections_json"] = \
+                json.dumps(sections) if sections else None
+        if "proposed_turns" in payload:
+            raw = payload["proposed_turns"]
+            if not isinstance(raw, list) or not raw:
+                raise ValueError("proposed_turns must be a non-empty list")
+            turns = []
+            for item in raw:
+                turn = normalize_turn(item)
+                if turn["kind"] != "visitor":
+                    raise ValueError("draft turns are visitor turns")
+                turns.append({k: turn[k] for k in
+                              ("speaker", "kind", "beat", "text_md",
+                               "responds_to")})
+            updates["proposed_turns_json"] = json.dumps(turns)
+        if not updates:
+            raise ValueError("nothing to edit")
+        sets = ", ".join(f"{k}=?" for k in updates)
+        conn.execute(f"UPDATE commentary_drafts SET {sets} WHERE id=?",
+                     (*updates.values(), draft_id))
+        conn.commit()
+        return self._json(200, {
+            "draft": draft_to_dict(conn, get_draft(conn, draft_id)),
+            "confirmation": f"draft {draft_id} edited; still unpublished, "
+                            "oz approval required"})
+
+    def _decide_draft(self, conn, draft_id, action, payload):
+        # explicit approval action: the bearer token alone is tacitus;
+        # landing a draft requires a named confirmer (oz), recorded.
+        confirmer = payload.get("approved_by") or payload.get("decided_by")
+        if payload.get("confirm") is not True or not confirmer:
+            return self._err(
+                400, "explicit approval required: "
+                     '{"confirm": true, "approved_by": "oz"}')
+        row = get_draft(conn, draft_id)
+        if row is None:
+            return self._err(404, "no such draft")
+        if row["status"] != "draft":
+            return self._err(409, f"draft already {row['status']}")
+        discourse = get_row(conn, row["discourse_id"])
+        if discourse is None:
+            return self._err(404, "no such discourse")
+        ids = json.loads(row["commentary_ids_json"])
+        ts = now_iso()
+        if action == "decline":
+            for cid in ids:
+                conn.execute(
+                    "UPDATE visitor_commentary SET status='held',"
+                    " processed_at=? WHERE id=? AND status='unprocessed'",
+                    (ts, cid))
+            conn.execute(
+                "UPDATE commentary_drafts SET status='declined',"
+                " decided_at=?, decided_by=? WHERE id=?",
+                (ts, confirmer, draft_id))
+            conn.commit()
+            return self._json(200, {
+                "draft": draft_to_dict(conn, get_draft(conn, draft_id)),
+                "confirmation": f"draft {draft_id} declined by "
+                                f"{confirmer}; commentary held, "
+                                "nothing published"})
+        if discourse["revision"] != row["base_revision"] \
+                and payload.get("force") is not True:
+            return self._err(
+                409, f"stale draft: base revision {row['base_revision']}, "
+                     f"discourse now at {discourse['revision']}; "
+                     "re-sweep, edit, or approve with force")
+        last_seq = discourse["incorporated_turn_seq"]
+        participants = json.loads(discourse["participants_json"] or "[]")
+        for turn in json.loads(row["proposed_turns_json"]):
+            last_seq = append_turn(conn, discourse["id"], {
+                **turn, "at": ts})
+            if turn["speaker"] not in participants:
+                participants.append(turn["speaker"])
+        new_revision = discourse["revision"] + 1
+        conn.execute(
+            "UPDATE discourses SET summary_md=?, sections_json=?,"
+            " participants_json=?, revision=?, incorporated_turn_seq=?,"
+            " updated_at=? WHERE id=?",
+            (row["proposed_summary_md"], row["proposed_sections_json"],
+             json.dumps(participants), new_revision, last_seq, ts,
+             discourse["id"]))
+        insert_revision(conn, get_row(conn, discourse["id"]))
+        for cid in ids:
+            conn.execute(
+                "UPDATE visitor_commentary SET status='integrated',"
+                " integrated_revision=?, processed_at=? WHERE id=?",
+                (new_revision, ts, cid))
+        conn.execute(
+            "UPDATE commentary_drafts SET status='approved', decided_at=?,"
+            " decided_by=?, integrated_revision=? WHERE id=?",
+            (ts, confirmer, new_revision, draft_id))
+        conn.commit()
+        return self._json(200, {
+            "draft": draft_to_dict(conn, get_draft(conn, draft_id)),
+            "recorded": row_to_discourse(
+                get_row(conn, discourse["id"]), conn, True),
+            "confirmation": f"draft {draft_id} approved by {confirmer}; "
+                            f"{discourse['id']} at revision {new_revision} "
+                            "(visibility unchanged)"})
 
     def _create(self, conn, payload):
         data = normalize_create(payload)
