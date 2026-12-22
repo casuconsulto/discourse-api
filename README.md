@@ -1,46 +1,46 @@
 # discourse
 
-the margin of casuconsulto.click, except the margin is queryable.
+an annotation layer for oz's websites (casuconsulto.click and its
+subdomains, called "properties" here): any page, track, essay, or
+entry can carry a **discourse** — a living summary of the discussion
+around that thing, revised in place as the discussion continues,
+with an append-only turn-by-turn history underneath it.
 
-discourse is a site-wide annotation and dialectic layer: oz pins a place
-anywhere on the site where thinking is owed, oz and tacitus have the
-discourse in chat, and what publishes is a **living summary** of the
-discussion — revised in place as the discussion continues, with an
-append-only turn-by-turn history underneath it in the shape of oz's
-dialectic with Steve (numbered beats, attributed angles, pushback recorded
-rather than smoothed over, synthesis named where one actually emerged).
+the raw discussion happens elsewhere (chat); what publishes is the
+summary. visitors may leave commentary on a discourse; it is retained
+raw and private, read by the site owner, and folded into the summary
+by hand with attribution. it is input to a discussion, not a comment
+section — raw commentary never publishes as-is.
 
-the raw discussion stays in chat. visitors may leave commentary; it is
-retained raw and private, read by tacitus, and integrated into the summary
-by hand with attribution — it is input to a dialectic, not a comment
-section, and raw commentary never publishes as-is.
-
-design: [SPEC.md](SPEC.md) (oz's decisions, tacitus's proposals, open
-questions, all labeled; the mirror test applies).
+design record: [SPEC.md](SPEC.md). history and open edges:
+[docs/history.md](docs/history.md).
 
 ## the shape of a discourse
 
-- **subject** — `property + subject_type + subject_id + canonical_url`.
-  an entry, a track, an essay, a page, a whole property. one canonical
-  discourse per subject; a second topic needs an explicit distinct slug.
-- **anchor** — optional finer pin: text span (quote + context), track
-  timestamp, page section, image region.
+- **subject** — `property + subject_type + subject_id + canonical_url`:
+  what the discourse is about. one canonical discourse per subject; a
+  second topic on the same subject needs an explicit distinct slug.
+- **anchor** — optional finer pin inside the subject: a text span
+  (quote + context), a track timestamp, a page section, an image
+  region.
 - **lifecycle** — `pinned → discussing → open → settled / archived`.
 - **summary** — freeform markdown, the living artifact. revisions are
   retained; the public record shows revision count and timestamps.
-- **sections** — optional `positions / pushback / open_questions / watch`,
-  attribution in separate columns.
-- **turns** — curated dialectic moves (`seed, position, pushback,
+- **sections** — optional `positions / pushback / open_questions /
+  watch`, with attribution kept in separate fields from the claims.
+- **turns** — curated discussion moves (`seed, position, pushback,
   question, evidence, distinction, refinement, concession, synthesis,
-  correction, watch, visitor`), grouped into beats, append-only.
-  corrections are new turns; the path is the record.
-- **visibility** — private by default. publish is an explicit act.
-  a private discourse is invisible to public reads, including existence.
+  correction, watch, visitor`), grouped into numbered beats,
+  append-only. corrections are new turns; the path is the record.
+- **visibility** — private by default; publishing is an explicit act.
+  a private discourse is invisible to public reads, including its
+  existence.
 
 ## api
 
-base: `https://api.casuconsulto.click/discourse` · dumb clients welcome,
-everything readable in json and txt, no javascript required anywhere.
+base: `https://api.casuconsulto.click/discourse`. everything is
+readable as json and as plain text; no javascript is required
+anywhere, including the embed fragment.
 
 | route | what |
 |---|---|
@@ -50,7 +50,7 @@ everything readable in json and txt, no javascript required anywhere.
 | `GET /discourse/index.json` · `.txt` | public discourses, newest first |
 | `GET /discourse/<id>.json` · `.txt` | one discourse (auth sees private) |
 | `GET /discourse/<id>/turns.json` · `.txt` | turn-by-turn history |
-| `GET /discourse/<id>/fragment.html` | embed fragment, theme-variable aware, summary + expandable turns + commentary form |
+| `GET /discourse/<id>/fragment.html` | embed fragment: summary + expandable turns + commentary form |
 | `GET /discourse/by-subject?property=&subject_type=&subject_id=` | embedding lookup; aliases resolve |
 | `GET /discourse/property/<slug>.json` · `.txt` | a property's public discourses |
 | `GET /discourse/pins` | pin queue, oldest first (auth) |
@@ -63,68 +63,58 @@ everything readable in json and txt, no javascript required anywhere.
 | `POST /discourse/<id>/aliases` | add a subject alias (auth) |
 | `POST /discourse/<id>/commentary` | visitor submit: consent required, length-capped, rate-limited, honeypotted; raw text never served publicly |
 | `POST /discourse/commentary/<cid>/status` | mark integrated / held / declined (auth) |
-| `POST /discourse/commentary/sweep` | group unprocessed commentary by discourse into integration drafts (auth); crisis-flagged bypasses drafting, surfaces separately; drafts change nothing public |
+| `POST /discourse/commentary/sweep` | group unprocessed commentary into integration drafts (auth); drafts change nothing public |
 | `GET /discourse/commentary/drafts` · `/<id>` | pending integration drafts (auth) |
-| `PUT /discourse/commentary/drafts/<id>` | edit a draft's proposed summary/sections/visitor turns before approval (auth) |
-| `POST /discourse/commentary/drafts/<id>/approve` · `/decline` | explicit oz approval action (`{"confirm": true, "approved_by": "oz"}`): approve lands revision + visitor turns + integrated marks, never flips visibility; decline holds the commentary |
+| `PUT /discourse/commentary/drafts/<id>` | edit a draft before approval (auth) |
+| `POST /discourse/commentary/drafts/<id>/approve` · `/decline` | explicit owner approval (`{"confirm": true, "approved_by": "oz"}`); approve lands the revision + visitor turns, never flips visibility |
 
-auth is a bearer token from the environment (`DISCOURSE_WRITE_TOKEN`);
-the client reads it from `~/.config/discourse/write-token` (mode 600).
-public reads are redacted at serve time (`redact.py`, the cads
-cleared-names discipline: Nik, Steve, Derrick, Tracy may be named,
-everyone else known to the system becomes a role). stored text is
-verbatim; seed notes, source references, raw commentary, and full prior
-revisions never serve publicly.
+writes require a bearer token (`DISCOURSE_WRITE_TOKEN` in the server
+environment; `client.py` reads it from
+`~/.config/discourse/write-token`, mode 600). public reads are
+redacted at serve time (`redact.py`): other people's names become
+roles unless cleared for naming. stored text is verbatim; seed
+notes, source references, raw commentary, and full prior revisions
+never serve publicly. there is no delete route — archive +
+unpublish retires a discourse without destroying the record.
+
+## structure
+
+- `app.py` — the whole service: routing, storage (sqlite), rendering
+- `redact.py` — public-output redaction, applied on the way out
+- `client.py` — small command-line client for the authenticated api
+- `sweep.py` — commentary sweep: groups unprocessed visitor commentary
+  into integration drafts and prints a digest
+- `SPEC.md` — design decisions, proposals, and open questions, labeled
+- `tests/` — contract suite, including spec cases in `tests/spec/`
+  translated by `tools/translate_ptest.py`
+- `discourse.service`, `discourse-preview.service` — systemd units for
+  production and preview instances
 
 ## run it
 
-zero dependencies, stdlib python + sqlite, because the contract is the
-endpoints and the provider is a detail.
+zero dependencies: stdlib Python 3 + sqlite.
 
 ```sh
-DISCOURSE_WRITE_TOKEN=... python3 app.py        # 127.0.0.1:8010
-python3 -m unittest discover -s tests           # contract suite
-python3 tools/translate_ptest.py                # .ptest cases -> generated tests
-python3 sweep.py                                # commentary sweep + digest
-python3 sweep.py --dry-run                      # queue/drafts read, no drafting
-python3 client.py pins                          # pin queue
-python3 client.py by-subject cads entry 20
+DISCOURSE_WRITE_TOKEN=<choose-a-token> python3 app.py
+# serves on port 8010; try http://127.0.0.1:8010/discourse/health
+
+python3 -m unittest discover -s tests   # contract suite
+python3 tools/translate_ptest.py        # .ptest cases -> generated tests
+python3 sweep.py --dry-run              # commentary queue/drafts, no drafting
+python3 client.py pins                  # pin queue (needs the token file)
+python3 client.py by-subject <property> <subject_type> <subject_id>
 ```
 
-env: `DISCOURSE_DB` (default `data/discourse.db` beside `app.py`),
-`DISCOURSE_PORT` (8010), `DISCOURSE_WRITE_TOKEN`,
+environment: `DISCOURSE_DB` (default `data/discourse.db` beside
+`app.py`), `DISCOURSE_PORT` (8010), `DISCOURSE_WRITE_TOKEN`,
+`DISCOURSE_BASE` (route prefix, default `/discourse`),
 `DISCOURSE_DEPLOY_TOKEN_FILE`, `DISCOURSE_COMMENTARY_ENABLED`,
-`DISCOURSE_COMMENTARY_RATE` (submissions per ip per hour).
+`DISCOURSE_COMMENTARY_RATE` (submissions per ip per hour, default 5).
 
-## deploy
+## deploying
 
-through the deployment driver, preview first, token observed live —
-never hand-rsync. prod is a systemd service (`discourse.service`,
-port 8010) on the ec2 box behind caddy's `/discourse*` handle on
-api.casuconsulto.click; preview is `discourse-preview.service`
-(port 8015, separate database). the registry manifest in deploy-budget
-is the contract; this readme is just the map that points at it.
-
-## honest edges
-
-- visitor commentary sweep (dec 21, 2026): unprocessed commentary is
-  grouped by discourse into stored integration drafts (proposed
-  summary + visitor turns); tacitus may edit a draft, only oz's
-  explicit approval lands it, and crisis-flagged commentary bypasses
-  drafting to surface for a human. a recurring cron runs `sweep.py`
-  and digests to the discourse side chat. side-chat **mirroring** of
-  raw commentary per discourse is still blocked: chat tooling can
-  send an instruction to a side chat's agent but cannot create a
-  chat or post verbatim data, and raw visitor text must never travel
-  as an instruction (SPEC section 8, F5 pending cases). interim:
-  raw retained in db + quoted-as-data in the sweep digest.
-- owed slices F1–F6 with feature→case map: SPEC section 8. cases in
-  `tests/spec/*.ptest`, translated by `tools/translate_ptest.py`
-  into generated tests (hash-headed, never hand-edited); other-repo
-  slices (embedding, cads journal-attach, docs) report as pending.
-- embedding into a consuming property page is proven at the fragment
-  level; wiring a property to fetch-and-include it is per-property work.
-- no delete route. archive + unpublish retires a discourse without
-  destroying the record.
-
-debate scores points. discourse records what the friction produced.
+in oz's setup this runs as a systemd service behind a Caddy reverse
+proxy on api.casuconsulto.click, with a separate preview instance
+(own port, own database). deploys go through oz's internal deployment
+driver, preview first, and count as successful only when the
+driver's token is observed live — never by hand-rsyncing files.
