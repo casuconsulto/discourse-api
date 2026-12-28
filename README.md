@@ -118,3 +118,12 @@ proxy on api.casuconsulto.click, with a separate preview instance
 (own port, own database). deploys go through oz's internal deployment
 driver, preview first, and count as successful only when the
 driver's token is observed live — never by hand-rsyncing files.
+
+## glossary
+
+| term | meaning |
+|---|---|
+| casuconsulto | the org that owns these projects (and its domain) |
+| canonical | the public production hostname/address |
+| preview | the pre-production deployment used to check changes |
+| oz | the maintainer |
